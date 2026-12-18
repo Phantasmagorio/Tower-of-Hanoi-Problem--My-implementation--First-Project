@@ -186,13 +186,17 @@ int main(int args, char* argv[]){
    display_flag = false;
    uint32_t n = 11;
     
-    for (size_t i = 0; i < args; i++)
+   if (n != 0)
+   {
+        for (size_t i = 0; i < args; i++)
    {
     if (strcmp(argv[i],  "--display") == 0)
     {
         display_flag = true;
     }
     }
+   }
+   
    
    
 clock_gettime(CLOCK_MONOTONIC, &beg);
