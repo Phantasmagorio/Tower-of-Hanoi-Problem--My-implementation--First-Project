@@ -61,6 +61,71 @@ static inline void save_move(uint16_t disk, uint8_t from, uint8_t to){
     // since this is Char(1 Byte) we dont need to make any extra Conversion
 }
 
+static void display_rods(uint8_t n, const uint8_t state[]) {
+    if (!display_flag) return;
+    if (n >= 25) {
+        return;
+    }
+    //Currently state Goes like this state[Disk] = Peg its on, i need it as State[Peg] = Disk. i need the bottom to be 0
+    //Good thing is, this is at each snapshot
+    uint8_t peg[3][32];      //3 for how many pegs that are, n for how many rows(disks) there are.
+    uint8_t top[3] = {0};   //top of each peg.
+    for (int i = (int)n -1; i >= 0; i--)
+    {
+        uint8_t PTSD = state[i];     //PTSD = Peg This Said Disk is in
+        peg[PTSD][top[PTSD]++] = (int)(i+1);
+    }
+    /*
+    Now the Matrix Peg has all disks in all their rows properly where peg[x][0] = Biggest Disk in that x peg, only drawing is left
+    */
+
+    //Everything beneath this is dedicated to drawing.
+
+    //First make sure the buffer is enough
+    int full_width = 2 *(int)n -1;
+    size_t needed = (size_t)(n + 2) * (size_t)(full_width * 3 + 8);     //why + 8?, an engineer's measurement, i threw it in there for safety reasons
+    if ((outpos + needed) >= OUTBUF_SIZE) out_flush();
+
+    char *p = outbuf + outpos;
+   for (int disk = (int)(n-1); disk >= 0; disk--)
+   {
+        for (int Peg = 0; Peg < 3; Peg++)
+        {
+            if (disk < top[Peg])
+            {   
+                int d = peg[Peg][disk];
+                int pad = (int)(n + 1 - d);
+                int dw = (2 * d) -1;            //disk width
+                memset(p, ' ', pad); p += pad;
+                memset(p, '=', dw); p += dw;
+                memset(p, ' ', pad); p += pad;
+            }else{
+                int pad = (int)(n);
+                memset(p, ' ', pad); p += pad;
+                *p++ = '|';
+                memset(p, ' ', pad); p += pad;
+            }
+            *p++ = ' ';
+        }
+        *p++ = '\n';
+   }    //this draws from left to right, top to bottom.
+   
+   //Finally unto the floor
+   char name[3] = {'A', 'B', 'C'};
+   for (int i = 0; i < 3; i++)
+   {
+    int pad = (int)(n);
+    memset(p, '-', pad); p+= pad;
+    *p++ = name[i];
+    memset(p, '-', pad); p+= pad;
+    *p++ = ' ';
+   }
+   *p++ = '\n';
+    
+    outpos = (size_t)(p - outbuf);
+}
+
+
 //i didn't want to delete this since i spent so much time on it, so its commented here.
 /* static inline void Print_move(uint32_t n, const uint8_t memray[]) {
     if (!memray || n == 0) {
@@ -138,6 +203,11 @@ void recursive_hanoi_state(uint8_t n, uint_fast8_t Source, uint_fast8_t Destinat
     save_move(n, Source, Destination); //Printf used to be here
     memory[n-1] = Destination; //this array is responsible for keeping track of all changes during every move
     move++;
+    if (display_flag)
+    {
+        display_rods(total_n, memory);
+    }
+    
     if ((move & ((1ULL << 14) - 1)) == 0) {
         if (((double)(clock() - start) /(double)CLOCKS_PER_SEC) > 600) timeout = true;
     } //so Performance doesn't get tanked, theres a concept known as CPU Prediction in modern CPUs, they wouldn't actually check this if Statement until Move gets relatively close to 2^14
@@ -186,14 +256,13 @@ void iterative_hanoi(uint8_t n, uint_fast8_t Source, uint_fast8_t Destination, u
         if ((move & ((1ULL << 14) - 1)) == 0) {
         if (((double)(clock() - start1) /(double)CLOCKS_PER_SEC) > 600) timeout = true;
     }
-/*
+
         if (display_flag) {
-            Print_move(n, pos);
+            display_rods(n, pos);
         }
-*/ 
 
         //dir = Direction, f = From/Source, t = Target/Destination
-    }
+    };
 
 }
 // this toke me 18 hours to make, its simple once i explain it.
@@ -220,7 +289,6 @@ int main(int argc, char* argv[]){
     display_flag = false;
     uint8_t n;
     char reply;
-    double hard_limitS = 600;
 
         for (int i = 1; i < argc; i++) {
             if (strcmp(argv[i],  "--display") == 0) {
@@ -271,7 +339,7 @@ int main(int argc, char* argv[]){
     #endif
 
     //Everything below this is self explanatory now ------------------
-    
+
     start = clock();
         for (size_t i = 0; i < n; i++) state[i] = 0;
         recursive_hanoi_state(n,0,2,1,state, n);
